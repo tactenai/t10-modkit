@@ -174,11 +174,19 @@ func (h logHandler) Enabled(ctx context.Context, level slog.Level) bool {
 
 func (h logHandler) Handle(ctx context.Context, r slog.Record) error {
 	if ctx != nil {
+		// A line that carries an ID itself keeps its own, so no key appears twice.
+		has := map[string]bool{}
+		r.Attrs(func(a slog.Attr) bool {
+			if a.Key == "trace_id" || a.Key == "tenant_id" {
+				has[a.Key] = true
+			}
+			return true
+		})
 		var ids []slog.Attr
-		if span := trace.SpanContextFromContext(ctx); span.HasTraceID() {
+		if span := trace.SpanContextFromContext(ctx); span.HasTraceID() && !has["trace_id"] {
 			ids = append(ids, slog.String("trace_id", span.TraceID().String()))
 		}
-		if tenant := Tenant(ctx); tenant != "" {
+		if tenant := Tenant(ctx); tenant != "" && !has["tenant_id"] {
 			ids = append(ids, slog.String("tenant_id", tenant))
 		}
 		if len(ids) > 0 {

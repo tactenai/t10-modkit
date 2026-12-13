@@ -91,6 +91,14 @@ func RootTrace(ctx context.Context) (trace.TraceID, bool) {
 	return id, ok
 }
 
+// HasRootTrace reports whether a request's first span starts the trace
+// WithRootTrace named, for otelhttp.WithPublicEndpointFn: such a request
+// doesn't continue a parent the client sent.
+func HasRootTrace(r *http.Request) bool {
+	_, ok := RootTrace(r.Context())
+	return ok
+}
+
 // TurnIDs gives a root span the trace ID from WithRootTrace, when there is one,
 // and a random one otherwise.
 type TurnIDs struct{}

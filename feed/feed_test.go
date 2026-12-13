@@ -99,9 +99,14 @@ func TestUnchangedFeedSkipsDecoder(t *testing.T) {
 	if d, ok := r.Get(); !ok || d.Version != 1 {
 		t.Fatalf("got %+v %v", d, ok)
 	}
+	r.ForgetETag()
+	r.Poll(ctx)
+	if n := s.decodes.Load(); n != 2 {
+		t.Fatalf("after ForgetETag the decoder ran %d times, want 2", n)
+	}
 	s.set(`{"version":2}`, 0)
 	r.Poll(ctx)
-	if d, _ := r.Get(); d.Version != 2 || s.decodes.Load() != 2 {
+	if d, _ := r.Get(); d.Version != 2 || s.decodes.Load() != 3 {
 		t.Fatalf("new document not taken: %+v", d)
 	}
 }
@@ -155,6 +160,9 @@ func TestFeedDownAtStartServesCopy(t *testing.T) {
 	if err := r.Ready(); err != nil {
 		t.Fatalf("not ready with a copy: %v", err)
 	}
+	if st, ok := r.Status(); !ok || !st.FromDisk {
+		t.Fatalf("status %+v %v, want from disk", st, ok)
+	}
 }
 
 func TestStaleAlertRepeats(t *testing.T) {
@@ -180,7 +188,7 @@ func TestStaleAlertRepeats(t *testing.T) {
 	if n := errorsLogged(); n != 1 {
 		t.Fatalf("%d errors at 15 minutes, want 1", n)
 	}
-	if !strings.Contains(logs.String(), "feed=test") || !strings.Contains(logs.String(), "age=15m0s") {
+	if !strings.Contains(logs.String(), "feed=test") || !strings.Contains(logs.String(), "age_seconds=900") || !strings.Contains(logs.String(), `msg="control feed stale"`) {
 		t.Fatalf("error doesn't name the feed and age: %s", logs)
 	}
 	if d, ok := r.Get(); !ok || d.Version != 1 {
@@ -232,4 +240,31 @@ func capture(t *testing.T) *syncBuffer {
 	slog.SetDefault(slog.New(slog.NewTextHandler(buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(old) })
 	return buf
+}
+
+type invalidating struct {
+	svcauth.Static
+	dropped atomic.Int32
+}
+
+func (i *invalidating) Invalidate() { i.dropped.Add(1) }
+
+func TestUnauthorizedDropsTokenAndHeadersGo(t *testing.T) {
+	var instance atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		instance.Store(r.Header.Get("T10-Instance"))
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	tokens := &invalidating{Static: "tok"}
+	r := &Reader[doc]{Name: "test", URL: srv.URL, Tokens: tokens, Decode: decode, Header: http.Header{"T10-Instance": {"pod-1"}}}
+	if err := r.Fetch(context.Background()); err == nil || !strings.Contains(err.Error(), "401") {
+		t.Fatalf("fetch: %v", err)
+	}
+	if tokens.dropped.Load() != 1 {
+		t.Fatal("a 401 didn't drop the cached token")
+	}
+	if instance.Load() != "pod-1" {
+		t.Fatalf("header sent: %v", instance.Load())
+	}
 }

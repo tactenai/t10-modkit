@@ -5,8 +5,9 @@
 // document, which is kept on disk so a restart while the feed is down starts
 // from it, with no time limit. The feed is polled with If-None-Match, and the
 // reader's decoder sees each new document once. When the feed hasn't answered
-// for StaleAfter, one error line is logged, and again every StaleAfter until it
-// answers: that line is what alerts.
+// for StaleAfter, one error line, "control feed stale", is logged, and again every
+// StaleAfter until it answers: that line is what alerts (t10-agent-control's
+// docs/design.md, "Reading control").
 package feed
 
 import (
@@ -56,17 +57,31 @@ type Reader[T any] struct {
 	Cache string
 	// Interval defaults to DefaultInterval.
 	Interval time.Duration
+	// Header holds extra request headers, such as one naming this instance.
+	Header http.Header
 	// HTTP defaults to a client with a 10-second timeout.
 	HTTP *http.Client
 	// Now is the clock, for tests.
 	Now func() time.Time
 
-	mu      sync.RWMutex
-	value   T
-	have    bool
-	etag    string
-	reached time.Time // when the feed last answered, or the copy on disk was saved
-	alerted time.Time // when the last stale error was logged
+	mu       sync.RWMutex
+	value    T
+	have     bool
+	etag     string
+	reached  time.Time // when the feed last answered, or the copy on disk was saved
+	alerted  time.Time // when the last stale error was logged
+	fromDisk bool      // the value came from disk and the feed hasn't answered since
+}
+
+// Invalidator is a token source that can drop its cached token, as
+// svcauth.Source can; the reader does so when the feed answers 401.
+type Invalidator interface{ Invalidate() }
+
+// Status is a copy's state for a readiness answer.
+type Status struct {
+	AgeSeconds int64 `json:"age_seconds"`
+	Stale      bool  `json:"stale"`
+	FromDisk   bool  `json:"from_disk"`
 }
 
 func (r *Reader[T]) now() time.Time {
@@ -92,6 +107,25 @@ func (r *Reader[T]) Age() time.Duration {
 		return 0
 	}
 	return r.now().Sub(r.reached)
+}
+
+// ForgetETag drops the document's ETag, so the next fetch takes the whole
+// document even if it hasn't changed.
+func (r *Reader[T]) ForgetETag() {
+	r.mu.Lock()
+	r.etag = ""
+	r.mu.Unlock()
+}
+
+// Status reports the copy for /readyz, and false when there's none.
+func (r *Reader[T]) Status() (Status, bool) {
+	if _, ok := r.Get(); !ok {
+		return Status{}, false
+	}
+	age := r.Age()
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return Status{AgeSeconds: int64(age / time.Second), Stale: age >= StaleAfter, FromDisk: r.fromDisk}, true
 }
 
 // Ready is nil once the reader has a document, from the feed or from disk.
@@ -123,17 +157,19 @@ func (r *Reader[T]) Run(ctx context.Context) {
 // Poll reads the feed once and logs a failure. It reports whether the feed
 // answered.
 func (r *Reader[T]) Poll(ctx context.Context) bool {
-	err := r.fetch(ctx)
+	err := r.Fetch(ctx)
 	if err == nil {
 		return true
 	}
 	if ctx.Err() == nil {
-		r.failed(err)
+		r.Failed(err)
 	}
 	return false
 }
 
-func (r *Reader[T]) fetch(ctx context.Context) error {
+// Fetch reads the feed once and returns why it failed, without logging. A 304
+// and a new document both count as answers.
+func (r *Reader[T]) Fetch(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.URL, nil)
 	if err != nil {
 		return err
@@ -144,6 +180,9 @@ func (r *Reader[T]) fetch(ctx context.Context) error {
 			return err
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	for k, v := range r.Header {
+		req.Header[k] = v
 	}
 	r.mu.RLock()
 	etag := r.etag
@@ -164,8 +203,13 @@ func (r *Reader[T]) fetch(ctx context.Context) error {
 		r.answered()
 		return nil
 	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		if inv, ok := r.Tokens.(Invalidator); ok {
+			inv.Invalidate()
+		}
+	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("status %d", resp.StatusCode)
+		return fmt.Errorf("feed answered %d", resp.StatusCode)
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
@@ -194,7 +238,7 @@ func (r *Reader[T]) fetch(ctx context.Context) error {
 
 func (r *Reader[T]) answered() {
 	r.mu.Lock()
-	r.reached, r.alerted = r.now(), time.Time{}
+	r.reached, r.alerted, r.fromDisk = r.now(), time.Time{}, false
 	r.mu.Unlock()
 }
 
@@ -221,7 +265,7 @@ func (r *Reader[T]) LoadCopy() {
 		saved = info.ModTime()
 	}
 	r.mu.Lock()
-	r.value, r.have, r.reached = value, true, saved
+	r.value, r.have, r.reached, r.fromDisk = value, true, saved, true
 	r.mu.Unlock()
 	slog.Info("feed loaded from disk", "feed", r.Name, "age", r.Age().Round(time.Second))
 	if r.OnChange != nil {
@@ -229,42 +273,61 @@ func (r *Reader[T]) LoadCopy() {
 	}
 }
 
-// saveCopy replaces the copy on disk whole: written beside it, then renamed.
+// saveCopy replaces the copy on disk whole.
 func (r *Reader[T]) saveCopy(raw []byte) {
 	if r.Cache == "" {
 		return
 	}
-	tmp := r.Cache + ".tmp"
-	err := os.WriteFile(tmp, raw, 0o600)
-	if err == nil {
-		err = os.Rename(tmp, r.Cache)
-	}
-	if err != nil {
+	if err := WriteFile(r.Cache, raw); err != nil {
 		slog.Warn("feed copy not saved", "feed", r.Name, "file", r.Cache, "error", err)
 	}
 }
 
-// failed logs a failed poll: a warning while the copy is fresh, and one error
-// each StaleAfter once the feed hasn't answered for that long.
-func (r *Reader[T]) failed(err error) {
+// WriteFile replaces a file whole: written beside it, synced, then renamed, so a
+// crash leaves the old copy or the new one, never part of one.
+func WriteFile(path string, data []byte) error {
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// Failed logs a failed poll: a warning while the copy is fresh, and one error
+// each StaleAfter once the feed hasn't answered for that long. Poll calls it; a
+// caller of Fetch that does more after a fetch calls it with its own error.
+func (r *Reader[T]) Failed(err error) {
 	now := r.now()
 	r.mu.Lock()
-	reached, alerted := r.reached, r.alerted
+	reached, alerted, fromDisk := r.reached, r.alerted, r.fromDisk
 	stale := reached.IsZero() || now.Sub(reached) >= StaleAfter
 	alert := stale && (alerted.IsZero() || now.Sub(alerted) >= StaleAfter)
 	if alert {
 		r.alerted = now
 	}
 	r.mu.Unlock()
-	age := time.Duration(0)
+	// Whole seconds, as the harnesses log it: a JSON handler writes a duration in nanoseconds.
+	var seconds int64
 	if !reached.IsZero() {
-		age = now.Sub(reached).Round(time.Second)
+		seconds = int64(now.Sub(reached) / time.Second)
 	}
 	if alert {
-		slog.Error("feed stale", "feed", r.Name, "url", redact(r.URL), "age", age, "error", err)
+		slog.Error("control feed stale", "feed", r.Name, "url", redact(r.URL), "age_seconds", seconds, "from_disk", fromDisk, "error", err)
 		return
 	}
-	slog.Warn("feed unavailable, keeping the last good copy", "feed", r.Name, "age", age, "error", err)
+	slog.Warn("control feed unavailable, keeping the last good copy", "feed", r.Name, "age_seconds", seconds, "error", err)
 }
 
 // redact drops a query string, which could carry a tenant or a cursor.

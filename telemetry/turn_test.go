@@ -1,9 +1,12 @@
 package telemetry
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"go.opentelemetry.io/otel"
@@ -44,5 +47,22 @@ func TestTurnIDBecomesTraceID(t *testing.T) {
 		if seen.String() == turn || !seen.IsValid() {
 			t.Fatalf("%s %s: trace %s", c.method, c.turn, seen)
 		}
+	}
+}
+
+func TestLogHandlerKeepsALinesOwnTraceID(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(LogHandler(slog.NewJSONHandler(&buf, nil)))
+	_, span := sdktrace.NewTracerProvider().Tracer("t").Start(context.Background(), "x")
+	defer span.End()
+	ctx := trace.ContextWithSpan(context.Background(), span)
+	logger.InfoContext(ctx, "own", "trace_id", "mine")
+	if n := strings.Count(buf.String(), `"trace_id"`); n != 1 || !strings.Contains(buf.String(), `"trace_id":"mine"`) {
+		t.Fatalf("line: %s", buf.String())
+	}
+	buf.Reset()
+	logger.InfoContext(ctx, "plain")
+	if !strings.Contains(buf.String(), span.SpanContext().TraceID().String()) {
+		t.Fatalf("no trace ID added: %s", buf.String())
 	}
 }

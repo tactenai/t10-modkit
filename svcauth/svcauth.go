@@ -110,6 +110,14 @@ func (s *Source) Configured() bool {
 // ClientID is the service account the source asks as.
 func (s *Source) ClientID() string { return s.opts.ClientID }
 
+// Invalidate drops the cached token, so the next Token asks again: for a caller
+// whose token a service refused with 401.
+func (s *Source) Invalidate() {
+	s.mu.Lock()
+	s.token, s.expires = "", time.Time{}
+	s.mu.Unlock()
+}
+
 // Token returns the cached token, or asks auth-server for a new one when it has
 // less than RenewBefore left.
 func (s *Source) Token(ctx context.Context) (string, error) {
