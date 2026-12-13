@@ -87,10 +87,16 @@ func (m *Module) ontologyTools() []Tool {
 	return tools
 }
 
-// features are what the manifest says the module serves beyond what every module answers.
+// features are the optional parts of the module contract the module serves, as the manifest
+// declares them: notifications always (Register serves them), agent_tools when it has tools,
+// and ontology and auto_apply with an ontology.
 func (m *Module) features() []string {
-	if m.Ontology == nil {
-		return []string{}
+	features := []string{"notifications"}
+	if len(m.tools()) > 0 {
+		features = append(features, "agent_tools")
 	}
-	return []string{"ontology", "auto_apply"}
+	if m.Ontology != nil {
+		features = append(features, "ontology", "auto_apply")
+	}
+	return features
 }

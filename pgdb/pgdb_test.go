@@ -134,3 +134,32 @@ func TestMigrateRejectsOddSchema(t *testing.T) {
 		t.Fatal("want an error")
 	}
 }
+
+func TestMigrateAppliesFragmentsWithFiles(t *testing.T) {
+	pool := testPool(t)
+	freshSchema(t, pool, "pgdb_frag")
+	files := fstest.MapFS{
+		"migrations/0001_init.sql": {Data: []byte("ALTER TABLE pgdb_frag.kitted ADD COLUMN note text")},
+	}
+	m := Migrations{FS: files, Schema: "pgdb_frag", Lock: 7410_9003,
+		Fragments: map[string]string{"kit/x/0001.sql": "CREATE TABLE pgdb_frag.kitted (id int PRIMARY KEY)"}}
+	ctx := context.Background()
+	if err := Migrate(ctx, pool, m); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, pool, m); err != nil {
+		t.Fatalf("second run: %v", err)
+	}
+	got := applied(t, pool, "pgdb_frag")
+	if len(got) != 2 || got[0] != "kit/x/0001.sql" || got[1] != "migrations/0001_init.sql" {
+		t.Fatalf("applied %v", got)
+	}
+}
+
+func TestMigrateRefusesCollidingFragment(t *testing.T) {
+	m := Migrations{Schema: "pgdb_collide", Fragments: map[string]string{"migrations/0001.sql": "SELECT 1"}}
+	pool := testPool(t)
+	if err := Migrate(context.Background(), pool, m); err == nil {
+		t.Fatal("want a collision error")
+	}
+}

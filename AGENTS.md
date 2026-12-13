@@ -1,6 +1,6 @@
 # AGENTS.md
 
-For coding agents working in this repo. Shared Go and web plumbing for t10 modules and web apps: people, ids, page, websession, frame, docsmcp, pgdb, telemetry, httpjson, ontology, textsearch, groups, and the web kit.
+For coding agents working in this repo. Shared Go and web plumbing for t10 modules and web apps: people, ids, page, websession, frame, docsmcp, pgdb, telemetry, httpjson, ontology, textsearch, groups, module, svcauth, feed, events, config, verifier, and the web kit.
 
 ## Build and test
 

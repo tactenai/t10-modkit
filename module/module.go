@@ -8,11 +8,9 @@
 package module
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/xiant10/t10-modkit/frame"
 	"github.com/xiant10/t10-modkit/httpjson"
@@ -40,8 +38,8 @@ type Module struct {
 
 // Register adds the routes every module answers to mux. The module adds its own beside them.
 func (m *Module) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { Reply(w, 200, map[string]string{"status": "ok"}) })
-	mux.HandleFunc("GET /readyz", m.ready)
+	mux.HandleFunc("GET /healthz", Healthz)
+	mux.HandleFunc("GET /readyz", Readyz(m.Ping, m.Access.Ready))
 	mux.HandleFunc("GET /v1/module", m.manifest)
 	mux.HandleFunc("GET /v1/access", m.access)
 	mux.HandleFunc("POST /mcp", m.mcp)
@@ -62,32 +60,26 @@ func (m *Module) Register(mux *http.ServeMux) {
 	}
 }
 
-func (m *Module) ready(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-	defer cancel()
-	if m.Ping != nil && m.Ping(ctx) != nil {
-		httpjson.Error(w, 503, "database_unavailable", "")
-		return
-	}
-	if m.Access.Ready(ctx) != nil {
-		httpjson.Error(w, 503, "authorization_unavailable", "")
-		return
-	}
-	Reply(w, 200, map[string]string{"status": "ready"})
-}
-
 // manifest is what workbench reads to show the module.
 func (m *Module) manifest(w http.ResponseWriter, r *http.Request) {
 	if _, ok := m.Person(w, r); !ok {
 		return
 	}
-	app := map[string]any{"url": m.PublicURL, "label": m.Label, "label_zh": cmp.Or(m.LabelZH, m.Label)}
-	if len(m.Sections) > 0 {
-		app["nav"] = m.Sections
+	doc := m.Manifest().Document()
+	if _, ok := doc["app"]; !ok {
+		doc["app"] = map[string]any{"url": "", "label": "", "label_zh": ""}
 	}
-	Reply(w, 200, map[string]any{
-		"id": m.ID, "api_version": 1, "action_prefix": m.ID, "enabled": true, "app": app, "features": m.features(),
-	})
+	Reply(w, 200, doc)
+}
+
+// Manifest is the module's manifest part, as a platform service would register it alone.
+// A business module always has an app.
+func (m *Module) Manifest() *Manifest {
+	return &Manifest{
+		ID: m.ID, Label: m.Label, LabelZH: m.LabelZH, PublicURL: m.PublicURL, Sections: m.Sections,
+		Features: m.features(), Ping: m.Ping, AuthReady: m.Access.Ready,
+		Person: func(ctx context.Context, header string) error { _, err := m.Access.Person(ctx, header); return err },
+	}
 }
 
 // access tells a signed-in person what they may do here.

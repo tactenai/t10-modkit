@@ -5,7 +5,9 @@ Shared Go plumbing for t10's services: live org reads (`people`), random IDs
 (`telemetry`), JSON bodies and the error body (`httpjson`), web sign-in
 (`websession`), the app frame (`frame`), docs over MCP (`docsmcp`), a module's
 ontology, with its stores and clients (`ontology`), what every business module's
-service answers (`module`), and the token verifier (`verifier`, a copy of
+service answers (`module`), the service's own token (`svcauth`), a reader for
+other services' feeds (`feed`), a module event emitter (`events`), shared
+setting rules (`config`), and the token verifier (`verifier`, a copy of
 auth-server's). Business policy
 stays in each consumer. `people.Member` always reads fresh; its separate reports
 cache is not suitable for knowledge membership authorization.

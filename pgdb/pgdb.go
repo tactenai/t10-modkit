@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -48,6 +49,10 @@ type Migrations struct {
 	// Lock is the advisory lock key that serializes replicas at startup. Each
 	// service has its own; see the table in t10-modkit's docs/api.md.
 	Lock int64
+	// Fragments are migrations a kit package supplies, such as events.Migration,
+	// by name. They are applied and recorded like files, in one name order with
+	// them: kit names start with "kit/", so they run before migrations/.
+	Fragments map[string]string
 }
 
 var identifier = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
@@ -82,9 +87,17 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, m Migrations) error {
 		return fmt.Errorf("prepare migrations table: %w", err)
 	}
 
-	names, err := fs.Glob(m.FS, "migrations/*.sql")
-	if err != nil {
-		return err
+	var names []string
+	if m.FS != nil {
+		if names, err = fs.Glob(m.FS, "migrations/*.sql"); err != nil {
+			return err
+		}
+	}
+	for name := range m.Fragments {
+		if strings.HasPrefix(name, "migrations/") || slices.Contains(names, name) {
+			return fmt.Errorf("migrate: fragment %q collides with a migration file", name)
+		}
+		names = append(names, name)
 	}
 	slices.Sort(names)
 	for _, name := range names {
@@ -102,8 +115,10 @@ func applyOne(ctx context.Context, conn *pgx.Conn, m Migrations, name string) er
 	if err != nil || applied {
 		return err
 	}
-	body, err := fs.ReadFile(m.FS, name)
-	if err != nil {
+	var body []byte
+	if sql, ok := m.Fragments[name]; ok {
+		body = []byte(sql)
+	} else if body, err = fs.ReadFile(m.FS, name); err != nil {
 		return err
 	}
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {

@@ -43,7 +43,7 @@ if !m.Active() { /* refuse */ }
 
 | Name | Does |
 | --- | --- |
-| `Options{URL, ClientID, ClientSecret, HTTPClient}` | Where `auth-server` is, and this service's account. `HTTPClient` defaults to one with a short timeout |
+| `Options{URL, ClientID, ClientSecret, HTTPClient, Tokens}` | Where `auth-server` is, and this service's account. `HTTPClient` defaults to one with a short timeout. `Tokens`, an `svcauth` source, is shared with the service's other clients; without it one is built from the account |
 | `New(Options) *Client` | |
 | `(*Client).Member(ctx, tenant, user)` | One member, read fresh. Use this for authorization |
 | `(*Client).Reports(ctx, tenant, user)` | Everyone beneath a manager, fresh |
@@ -132,6 +132,75 @@ mux.Handle(docsmcp.Route, h)
 | `(*Handler).Answer(method, params)` | One request in process: the result, or a JSON-RPC error code and message. `t10-docs` uses it for the docs it carries |
 | `Tool{Name, Description, Action, InputSchema}` | One agent tool, as `docs_agent_tools` lists it |
 
+### `svcauth`
+
+A service's own token from `auth-server`: one `client_credentials` exchange the service's other clients share, so renewal and failure rules are the same everywhere. Every Go service in the workspace gets its token here, never with a request of its own (the workspace's `make check` holds that).
+
+```go
+tokens := svcauth.FromEnv("t10-knowledge") // AUTH_URL, AUTH_CLIENT_ID, AUTH_CLIENT_SECRET
+token, err := tokens.Token(ctx)
+```
+
+| Name | Does |
+| --- | --- |
+| `Options{URL, ClientID, ClientSecret, HTTPClient, Now}`, `New(Options) *Source` | Where `auth-server` is and the service's account. The token endpoint is `URL` + `/v1/token` |
+| `FromEnv(defaultID)` | A `Source` from `AUTH_URL` (or `AUTH_ISSUER`), `AUTH_CLIENT_ID` (or `defaultID`) and `AUTH_CLIENT_SECRET` |
+| `(*Source).Token(ctx)` | The cached token, renewed when it has less than `RenewBefore` (30 seconds) left. Callers asking while a request is out wait for it, so `auth-server` sees one request; a failure reaches every waiter and isn't kept |
+| `(*Source).Configured()`, `ClientID()` | Whether it can ask, and the account it asks as |
+| `Tokens`, `Static` | The interface clients take, and a fixed token for tests |
+| `ErrNotConfigured` | No address or account |
+
+### `feed`
+
+A reader for a versioned document another service publishes, such as `t10-agent-control`'s runtime directory or route table. Requests never wait on the feed: they read the last good document, kept on disk with no time limit so a restart while the feed is down starts from it.
+
+```go
+routes := &feed.Reader[Table]{Name: "routes", URL: controlURL + "/v1/routes", Tokens: tokens,
+	Decode: parseTable, Cache: "/var/cache/gateway/routes.json"}
+go routes.Run(ctx)
+table, ok := routes.Get()
+```
+
+| Name | Does |
+| --- | --- |
+| `Reader[T]{Name, URL, Tokens, Decode, OnChange, Cache, Interval, HTTP, Now}` | One feed. `Decode` turns a document into the value and refuses a bad one, which leaves the previous one in memory and on disk. `OnChange` sees each new value. `Interval` defaults to `DefaultInterval` (10 seconds) |
+| `Run(ctx)`, `LoadCopy()`, `Poll(ctx)` | Start from the copy on disk, then poll with `If-None-Match` until `ctx` ends; or one step at a time, in tests. A 304 doesn't call `Decode`. The copy is written beside the file, then renamed |
+| `Get()`, `Age()`, `Ready()` | The current value; how long since the feed last answered (or the copy was saved); and nil once there's a document, however old, for `/readyz` |
+
+A failed poll logs a warning while the copy is fresh. After `StaleAfter` (15 minutes) with no answer, it logs one error naming the feed and the copy's age, and again every 15 minutes until the feed answers: that line is what alerts. A document `Decode` refuses doesn't count as an answer.
+
+### `events`
+
+A module's emitter of module events to `t10-automations`' `POST /v1/events` (the workspace's `contracts/module/README.md`, "Events"). An event is written in the caller's own transaction, into an outbox in the module's own schema, so it commits with the change it reports.
+
+```go
+name, sql := events.Migration("knowledge")
+pgdb.Migrate(ctx, pool, pgdb.Migrations{FS: migrations, Schema: "knowledge", Lock: 7410_0010, Fragments: map[string]string{name: sql}})
+
+outbox := events.Outbox{Schema: "knowledge"}
+outbox.Write(ctx, tx, events.Event{ID: id, Tenant: tenant, Kind: "knowledge.indexed", Ref: "knowledge:document:" + doc, Body: map[string]any{"actor": user}})
+
+poster := &events.Poster{Pool: pool, Outbox: outbox, Source: "t10-knowledge", URL: automationsURL, Tokens: tokens}
+go poster.Run(ctx)
+```
+
+| Name | Does |
+| --- | --- |
+| `Migration(schema)` | The outbox table, `<schema>.event_outbox`, as a `pgdb` fragment |
+| `Outbox{Schema, Table}`, `Write(ctx, tx, Event)` | Adds an event in the caller's transaction. `Table` names a module's own outbox once its columns match |
+| `Event{ID, Tenant, Kind, Ref, Body}` | The kit sets the envelope (`id`, `source`, `tenant`, `kind`, `ref`, `at`); `Body`, a JSON object of IDs, is posted beside it and may not set the envelope's fields |
+| `Poster{Pool, Outbox, Source, URL, Tokens, HTTP, Interval, Logged}`, `Run(ctx)`, `Once(ctx)` | Posts due rows at least once, in order per tenant and `Ref` (a row waits while an earlier one for the same record is backing off), retrying with backoff up to `MaxBackoff` (5 minutes). A row not delivered within `DropAfter` (a day) is dropped with an error line. With no `URL`, rows are marked sent on the next pass, so nothing piles up. Posted rows are kept `KeepSent` (7 days) |
+| `Encode(...)` | One event's posted JSON |
+
+### `config`
+
+The rules every service's `internal/config` shares.
+
+| Name | Does |
+| --- | --- |
+| `Removed(old, replacement)` | An error when `old` is set, even empty: `OLD was removed: set NEW instead`, or that it has no replacement. A service returns it from its config load, so a setting left behind stops the start instead of being ignored |
+| `RemovedAll(map[old]replacement)` | Each of them, joined, so one start lists every leftover |
+
 ### `pgdb`
 
 Opens a service's Postgres pool and applies its embedded migrations. A service keeps a few lines of its own in `internal/db`: its schema, its lock key and the embed.
@@ -148,7 +217,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 | Name | Does |
 | --- | --- |
 | `Open(ctx, url, maxConns)` | A pool, pinged once. `maxConns` zero keeps pgx's default |
-| `Migrations{FS, Schema, Lock}` | The files at `migrations/*.sql`, the schema that holds `schema_migrations`, and the advisory lock key |
+| `Migrations{FS, Schema, Lock, Fragments}` | The files at `migrations/*.sql`, the schema that holds `schema_migrations`, the advisory lock key, and migrations a kit package supplies by name, such as `events.Migration`. Fragments are applied and recorded like files, in one name order with them: kit names start with `kit/`, so they run first |
 | `Migrate(ctx, pool, Migrations)` | Applies, in name order, every file not yet in `<schema>.schema_migrations`, each in its own transaction, under the lock so replicas take turns. A recorded name is the file's path, such as `migrations/0001_init.sql`, so files are never renamed |
 | `IsUniqueViolation(err, constraint)` | Whether `err` broke that unique index |
 
@@ -169,6 +238,10 @@ Request traces over OTLP/HTTP, and their IDs on log lines, as [ARCHITECTURE.md](
 | `Continue(ctx, traceparent, name)` | A span under a traceparent that came inside a message, as MCP sends it |
 | `WithSession(handler)`, `SpanValue(s)` | The session marking on its own, and the check that a value is an identifier, not free text |
 | `Service()`, `Tracer()` | The name given to `Setup`, and its tracer |
+| `SetupConfig(ctx, Config{Name, Endpoint, TurnIDs, HostResource}, options...)` | `Setup` with more: `TurnIDs` makes a root span take the trace ID `WithRootTrace` put on its context; `HostResource` adds host and SDK attributes. `Resource(ctx, cfg)` and `EndpointURL(endpoint)` are its parts, for `telemetry/signals` |
+| `signals.Setup(ctx, Config, signals.Options{Metrics, Logs}, options...)` | In `telemetry/signals`: `SetupConfig`, then metrics and OpenTelemetry log records exported to `Endpoint` + `/v1/metrics` and `/v1/logs`. With no endpoint none start, and they stay on OpenTelemetry's no-op providers. Its own package, so a service that exports only traces carries no metric or log exporter |
+| `TurnHeader`, `TurnRoot(handler)` | `X-Turn-ID`, and a wrapper, outside `Wrap`, that makes a POST naming a turn start the turn's trace: a turn's trace ID is its turn ID |
+| `WithRootTrace(ctx, id)`, `RootTrace(ctx)`, `TurnIDs` | The trace a new root span starts, for a service with its own turn rules, and the ID generator `SetupConfig` installs |
 
 ### `ontology`
 
@@ -237,12 +310,14 @@ What every business module's service answers, for modules made from t10-template
 
 | Name | Does |
 | --- | --- |
-| `Module{ID, Service, Label, LabelZH, PublicURL, Sections, Notifier, Access, Ping, Tools, Ontology}`, `Register(mux)` | One module's service, and the routes every module answers. The manifest's `features` lists `ontology` and `auto_apply` when it has one |
+| `Module{ID, Service, Label, LabelZH, PublicURL, Sections, Notifier, Access, Ping, Tools, Ontology}`, `Register(mux)` | One module's service, and the routes every module answers. The manifest's `features` lists `notifications` always, `agent_tools` when it has tools, and `ontology` and `auto_apply` when it has an ontology |
+| `Manifest{ID, Prefix, Label, LabelZH, PublicURL, Sections, Features, Person, Ping, AuthReady}`, `Register(mux)`, `Document()` | The part of the contract every service behind Workbench's module proxy answers: `/healthz`, `/readyz` and `GET /v1/module` for a person's token. A platform service with its own access checks registers it alone; `Module.Manifest()` is a business module's |
+| `Healthz`, `Readyz(ping, authReady)` | The two health routes on their own, with the shared error codes `database_unavailable` and `authorization_unavailable` |
 | `m.NewOntology(ontology.Options[Caller])` | The module's ontology, served beside the rest: `Register` mounts its routes (and panics on a descriptor `CheckCore` refuses), and `/mcp` lists its generated tools after `Tools`, each needing its own grant action (`<id>:read`, `<id>:propose`, `<id>:act`). `Module`, `Prefix`, `Authenticate` (a person's token, or for the descriptor an agent's that allows `<id>:read`), `Who` and `Can` (a tenant admin, or the permission held) come from the module when unset |
 | `Person(w, r)`, `PersonPage(w, r)`, `Token(r)` | The signed-in person, from a bearer token or the session cookie; a page sends a browser that isn't signed in to sign-in |
 | `View`, `Page`, `Styles` | A server-drawn page in the shared frame |
 | `Caller` | The person a request is for: tenant, user, whether they administer the tenant, their permissions here, and `Agent`, the runtime account of an agent acting for them |
-| `Access`, `Auth`, `NewAuth(module, service)`, `Fake` | Who a request is for: auth-server, or a stand-in that accepts `Bearer person`, `Bearer person:<perms>`, `Bearer person@<user>[:<perms>]` (another person in the same tenant, for a module whose records are each person's own), `Bearer agent` and `Bearer agent:<perms>` (with `Agent` "agent", whose grant holds no `<id>:apply` unless `Actions` names it), `Bearer agent-read` (only `<id>:read`) and `Bearer agent-apply` (every action, `<id>:apply` too). `Caller.AgentAllows(action)` says whether the agent's whole grant chain holds a grant action |
+| `Access`, `Auth`, `NewAuth(module, service)`, `Fake` | Who a request is for: auth-server (`Auth.Tokens` is the `svcauth` source its calls share, which `NewAuth` sets; pass it to the module's other clients), or a stand-in that accepts `Bearer person`, `Bearer person:<perms>`, `Bearer person@<user>[:<perms>]` (another person in the same tenant, for a module whose records are each person's own), `Bearer agent` and `Bearer agent:<perms>` (with `Agent` "agent", whose grant holds no `<id>:apply` unless `Actions` names it), `Bearer agent-read` (only `<id>:read`) and `Bearer agent-apply` (every action, `<id>:apply` too). `Caller.AgentAllows(action)` says whether the agent's whole grant chain holds a grant action |
 | `Service`, `Member` | What a module does as itself: its own token, and a tenant's members |
 | `Tool`, `Args`, `Schema` | An agent tool, its arguments, and its input schema; `Meta` is listed as `_meta`, which the ontology's generated tools fill. Results are marked as data |
 | `Reply`, `Refuse` | A JSON answer, and an Access error as 401, 403 or 503 |

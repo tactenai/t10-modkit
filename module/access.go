@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/xiant10/t10-modkit/people"
+	"github.com/xiant10/t10-modkit/svcauth"
 	"github.com/xiant10/t10-modkit/verifier"
 )
 
@@ -59,6 +60,9 @@ type Auth struct {
 	URL, Secret     string
 	HTTP            *http.Client
 	Verifier        *verifier.Verifier
+	// Tokens is the service's own token source. When nil, one is built from URL, Service
+	// and Secret on first use; NewAuth sets it so other clients can share it.
+	Tokens svcauth.Tokens
 
 	orgOnce sync.Once
 	org     *people.Client
@@ -68,7 +72,10 @@ type Auth struct {
 // token, cached and renewed, for every call the module makes as itself.
 func (a *Auth) people() *people.Client {
 	a.orgOnce.Do(func() {
-		a.org = people.New(people.Options{URL: a.URL, ClientID: a.Service, ClientSecret: a.Secret, HTTPClient: a.HTTP})
+		if a.Tokens == nil {
+			a.Tokens = svcauth.New(svcauth.Options{URL: a.URL, ClientID: a.Service, ClientSecret: a.Secret, HTTPClient: a.HTTP})
+		}
+		a.org = people.New(people.Options{URL: a.URL, ClientID: a.Service, ClientSecret: a.Secret, HTTPClient: a.HTTP, Tokens: a.Tokens})
 	})
 	return a.org
 }
@@ -83,7 +90,8 @@ func NewAuth(module, service string) (*Auth, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Auth{Module: module, Service: service, URL: authURL, Secret: secret, HTTP: client, Verifier: v}, nil
+	tokens := svcauth.New(svcauth.Options{URL: authURL, ClientID: service, ClientSecret: secret, HTTPClient: client})
+	return &Auth{Module: module, Service: service, URL: authURL, Secret: secret, HTTP: client, Verifier: v, Tokens: tokens}, nil
 }
 
 func bearer(header string) (string, bool) {

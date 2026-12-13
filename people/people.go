@@ -4,7 +4,6 @@
 package people
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,14 +16,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/xiant10/t10-modkit/svcauth"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 )
 
 const (
-	// renewBefore replaces a token this long before it expires, so a request
-	// that has just left can't arrive with a dead one.
-	renewBefore    = 60 * time.Second
 	requestTimeout = 5 * time.Second
 	// cacheTTL is the longest an org read may be reused.
 	cacheTTL = 60 * time.Second
@@ -56,6 +53,10 @@ type Options struct {
 	ClientSecret string
 	// HTTPClient defaults to one with a short timeout.
 	HTTPClient *http.Client
+	// Tokens is this service's own token source. When nil, New builds one from
+	// URL, ClientID and ClientSecret; pass a shared one so the service makes one
+	// token exchange for all its clients.
+	Tokens svcauth.Tokens
 }
 
 // Member is one member's place in the organization.
@@ -108,10 +109,7 @@ type Unit struct {
 type Client struct {
 	opts   Options
 	client *http.Client
-
-	mu      sync.Mutex
-	token   string
-	expires time.Time
+	tokens svcauth.Tokens
 
 	cacheMu sync.Mutex
 	cache   map[string]cachedReports
@@ -129,55 +127,21 @@ func New(opts Options) *Client {
 	if client == nil {
 		client = &http.Client{Timeout: requestTimeout}
 	}
-	return &Client{opts: opts, client: client, cache: map[string]cachedReports{}}
+	tokens := opts.Tokens
+	if tokens == nil {
+		tokens = svcauth.New(svcauth.Options{URL: opts.URL, ClientID: opts.ClientID, ClientSecret: opts.ClientSecret, HTTPClient: client})
+	}
+	return &Client{opts: opts, client: client, tokens: tokens, cache: map[string]cachedReports{}}
 }
 
 // ServiceToken is this service's own token, renewed before it expires, for a
 // call it makes as itself, such as posting events.
-func (c *Client) ServiceToken(ctx context.Context) (string, error) { return c.ownToken(ctx) }
-
-func (c *Client) ownToken(ctx context.Context) (string, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if time.Until(c.expires) > renewBefore {
-		return c.token, nil
-	}
-	body, err := json.Marshal(map[string]string{
-		"grant_type": "client_credentials", "client_id": c.opts.ClientID, "client_secret": c.opts.ClientSecret,
-	})
-	if err != nil {
-		return "", err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.opts.URL+"/v1/token", bytes.NewReader(body))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(req.Header))
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("service token status %d", resp.StatusCode)
-	}
-	var result struct {
-		AccessToken string `json:"access_token"`
-		ExpiresIn   int    `json:"expires_in"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return "", err
-	}
-	c.token = result.AccessToken
-	c.expires = time.Now().Add(time.Duration(result.ExpiresIn) * time.Second)
-	return c.token, nil
-}
+func (c *Client) ServiceToken(ctx context.Context) (string, error) { return c.tokens.Token(ctx) }
 
 // get reads an org route for one tenant. The token's tenant is the only one a
 // caller can pass here, so a request can't name another.
 func (c *Client) get(ctx context.Context, tenantID, path string, query url.Values, out any) error {
-	token, err := c.ownToken(ctx)
+	token, err := c.tokens.Token(ctx)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
