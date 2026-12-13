@@ -148,6 +148,10 @@ type Poster struct {
 	// Logged, if set, is called for each event posted or retried, for the
 	// module's own log fields (such as its tenant attribute).
 	Logged func(ctx context.Context, tenant string) context.Context
+	// LogFields names Body fields, IDs only, that go on each event's log line
+	// beside its ID, kind and ref, such as "for", so a search for a record or an
+	// account finds what it caused.
+	LogFields []string
 }
 
 // Run posts until ctx ends.
@@ -263,10 +267,21 @@ func (p *Poster) logCtx(ctx context.Context, tenant string) context.Context {
 func (p *Poster) log(ctx context.Context, due []row, posted bool) {
 	for _, d := range due {
 		ctx := p.logCtx(ctx, d.tenant)
+		args := []any{"event", d.id, "kind", d.kind, "ref", d.ref}
+		if len(p.LogFields) > 0 {
+			var fields map[string]any
+			_ = json.Unmarshal(d.body, &fields)
+			for _, k := range p.LogFields {
+				if v, ok := fields[k]; ok {
+					args = append(args, k, v)
+				}
+			}
+		}
+		args = append(args, "attempt", d.attempts+1)
 		if posted {
-			slog.InfoContext(ctx, "event posted", "event", d.id, "kind", d.kind, "ref", d.ref, "attempt", d.attempts+1)
+			slog.InfoContext(ctx, "event posted", args...)
 		} else {
-			slog.WarnContext(ctx, "event retry", "event", d.id, "kind", d.kind, "ref", d.ref, "attempt", d.attempts+1)
+			slog.WarnContext(ctx, "event retry", args...)
 		}
 	}
 }

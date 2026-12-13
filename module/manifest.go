@@ -31,6 +31,9 @@ type Manifest struct {
 	Ping func(context.Context) error
 	// AuthReady reports whether it can check tokens; nil means it always can.
 	AuthReady func(context.Context) error
+	// Extra holds further manifest fields the contract defines, such as trigger_events. It
+	// can't replace the ones above.
+	Extra map[string]any
 }
 
 // Register adds /healthz, /readyz and GET /v1/module to mux.
@@ -52,9 +55,15 @@ func (m *Manifest) Register(mux *http.ServeMux) {
 
 // Document is the manifest's JSON body.
 func (m *Manifest) Document() map[string]any {
-	doc := map[string]any{
+	doc := map[string]any{}
+	for k, v := range m.Extra {
+		doc[k] = v
+	}
+	for k, v := range map[string]any{
 		"id": m.ID, "api_version": 1, "action_prefix": cmp.Or(m.Prefix, m.ID), "enabled": true,
 		"features": append([]string{}, m.Features...),
+	} {
+		doc[k] = v
 	}
 	if m.PublicURL != "" || m.Label != "" || len(m.Sections) > 0 {
 		app := map[string]any{"url": m.PublicURL, "label": m.Label, "label_zh": cmp.Or(m.LabelZH, m.Label)}

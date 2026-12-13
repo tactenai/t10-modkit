@@ -8,7 +8,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -170,43 +169,16 @@ func (a *Auth) Ready(ctx context.Context) error {
 
 // entitled is one person's live status and grants in this module. Nothing is cached.
 func (a *Auth) entitled(ctx context.Context, tenant, user string) (Caller, error) {
-	token, err := a.ServiceToken(ctx)
+	a.people() // sets Tokens when unset
+	e := &Entitlements{URL: a.URL, Module: a.Module, Tokens: a.Tokens, HTTP: a.HTTP}
+	ent, err := e.Read(ctx, tenant, user)
 	if err != nil {
-		return Caller{}, err
-	}
-	var e struct {
-		Tenant string `json:"tenant_id"`
-		Status string `json:"tenant_status"`
-		Module string `json:"module"`
-		Users  []struct {
-			ID         string `json:"user_id"`
-			Active     bool   `json:"active"`
-			Account    string `json:"account_status"`
-			Membership string `json:"membership_status"`
-			Admin      bool   `json:"tenant_admin"`
-			Grants     []struct {
-				Permission string `json:"permission"`
-			} `json:"grants"`
-		} `json:"users"`
-	}
-	q := url.Values{"tenant": {tenant}, "user": {user}, "module": {a.Module}}
-	if err := a.request(ctx, "GET", "/v1/entitlements?"+q.Encode(), token, nil, &e); err != nil {
 		return Caller{}, ErrUnavailable
 	}
-	if e.Tenant != tenant || e.Module != a.Module || len(e.Users) != 1 || e.Users[0].ID != user {
-		return Caller{}, ErrUnavailable
-	}
-	u := e.Users[0]
-	if e.Status != "active" || !u.Active || u.Account != "active" || u.Membership != "active" {
+	if !ent.InGoodStanding() {
 		return Caller{}, ErrForbidden
 	}
-	c := Caller{TenantID: tenant, UserID: user, TenantAdmin: u.Admin, Permissions: []string{}}
-	for _, g := range u.Grants {
-		if strings.HasPrefix(g.Permission, a.Module+":") {
-			c.Permissions = append(c.Permissions, g.Permission)
-		}
-	}
-	return c, nil
+	return Caller{TenantID: tenant, UserID: user, TenantAdmin: ent.TenantAdmin, Permissions: ent.Permissions}, nil
 }
 
 // ServiceToken is this service's own token from auth-server, cached and renewed before it

@@ -37,6 +37,13 @@ type Tokens interface {
 	Token(ctx context.Context) (string, error)
 }
 
+// Func adapts a function that returns the service's token, such as an older
+// client's ServiceToken method.
+type Func func(ctx context.Context) (string, error)
+
+// Token calls f.
+func (f Func) Token(ctx context.Context) (string, error) { return f(ctx) }
+
 // Static is a fixed token, for tests and for wiring with no auth-server.
 type Static string
 

@@ -3,9 +3,11 @@ package events
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -141,8 +143,12 @@ func TestDeliveredAfterOutage(t *testing.T) {
 	o := Outbox{Schema: "events_outage"}
 	a := &automations{}
 	srv := a.start(t)
-	p := &Poster{Pool: pool, Outbox: o, Source: "t10-test", URL: srv.URL, Tokens: svcauth.Static("tok")}
+	p := &Poster{Pool: pool, Outbox: o, Source: "t10-test", URL: srv.URL, Tokens: svcauth.Static("tok"), LogFields: []string{"for"}}
 	ctx := context.Background()
+	var logs strings.Builder
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(old)
 
 	a.down.Store(true)
 	write(t, pool, o, Event{ID: "e1", Tenant: "ten_a", Kind: "test.made", Ref: "test:thing:1", Body: map[string]any{"for": "acc_1"}})
@@ -171,6 +177,9 @@ func TestDeliveredAfterOutage(t *testing.T) {
 	}
 	if b := a.bodies[0]; b["source"] != "t10-test" || b["for"] != "acc_1" || b["ref"] != "test:thing:1" {
 		t.Fatalf("posted %v", b)
+	}
+	if !strings.Contains(logs.String(), "msg=\"event posted\" event=e1 kind=test.made ref=test:thing:1 for=acc_1") {
+		t.Fatalf("log line: %s", logs.String())
 	}
 	if err := p.Once(ctx); err != nil {
 		t.Fatal(err)
