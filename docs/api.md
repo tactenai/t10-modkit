@@ -148,7 +148,7 @@ token, err := tokens.Token(ctx)
 | `(*Source).Token(ctx)` | The cached token, renewed when it has less than `RenewBefore` (30 seconds) left. Callers asking while a request is out wait for it, so `auth-server` sees one request; a failure reaches every waiter and isn't kept |
 | `(*Source).Configured()`, `ClientID()` | Whether it can ask, and the account it asks as |
 | `Tokens`, `Static` | The interface clients take, and a fixed token for tests |
-| `ErrNotConfigured` | No address or account |
+| `ErrNotConfigured` | No auth-server address. An empty account or secret is sent, for auth-server to refuse |
 
 ### `feed`
 

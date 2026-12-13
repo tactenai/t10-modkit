@@ -28,8 +28,8 @@ const RenewBefore = 30 * time.Second
 
 const requestTimeout = 5 * time.Second
 
-// ErrNotConfigured means the source has no auth-server address or account.
-var ErrNotConfigured = errors.New("svcauth: AUTH_URL, AUTH_CLIENT_ID or AUTH_CLIENT_SECRET not set")
+// ErrNotConfigured means the source has no auth-server address.
+var ErrNotConfigured = errors.New("svcauth: no auth-server address (AUTH_URL)")
 
 // Tokens is anything that hands out this service's token. *Source is the real
 // one; tests pass a Static.
@@ -109,10 +109,9 @@ func FromEnv(defaultID string) *Source {
 	})
 }
 
-// Configured reports whether the source has what it needs to ask for a token.
-func (s *Source) Configured() bool {
-	return s.opts.URL != "" && s.opts.ClientID != "" && s.opts.ClientSecret != ""
-}
+// Configured reports whether the source knows where to ask for a token. Whether
+// the account and secret are good is auth-server's answer, not a guess here.
+func (s *Source) Configured() bool { return s.opts.URL != "" }
 
 // ClientID is the service account the source asks as.
 func (s *Source) ClientID() string { return s.opts.ClientID }
