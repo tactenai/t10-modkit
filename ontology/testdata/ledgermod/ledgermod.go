@@ -21,10 +21,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/xiant10/t10-modkit/ontology"
-	"github.com/xiant10/t10-modkit/ontology/proposals"
-	"github.com/xiant10/t10-modkit/ontology/search"
-	"github.com/xiant10/t10-modkit/ontology/undo"
+	"github.com/tactenai/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology/proposals"
+	"github.com/tactenai/t10-modkit/ontology/search"
+	"github.com/tactenai/t10-modkit/ontology/undo"
 )
 
 // Field is one person field a pack defines.

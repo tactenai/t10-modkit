@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/xiant10/t10-modkit/httpjson"
-	"github.com/xiant10/t10-modkit/telemetry"
+	"github.com/tactenai/t10-modkit/httpjson"
+	"github.com/tactenai/t10-modkit/telemetry"
 )
 
 // Route is one of the contract's routes, for a module to mount on its mux.

@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/xiant10/t10-modkit/httpjson"
+	"github.com/tactenai/t10-modkit/httpjson"
 )
 
 // Manifest is the part of the module contract every service behind Workbench's module proxy

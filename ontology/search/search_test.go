@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xiant10/t10-modkit/ontology"
-	"github.com/xiant10/t10-modkit/ontology/search"
-	"github.com/xiant10/t10-modkit/pgdb"
+	"github.com/tactenai/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology/search"
+	"github.com/tactenai/t10-modkit/pgdb"
 )
 
 // rec is a test record. Opt is missing when nil.

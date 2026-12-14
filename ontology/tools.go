@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/xiant10/t10-modkit/docsmcp"
+	"github.com/tactenai/t10-modkit/docsmcp"
 )
 
 // Tool is one generated MCP tool. The module's MCP server lists Tool, checks

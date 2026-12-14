@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/xiant10/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology"
 )
 
 // Drafts made in one batch are a group, confirmed or dismissed together or

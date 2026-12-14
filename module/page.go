@@ -13,7 +13,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/xiant10/t10-modkit/frame"
+	"github.com/tactenai/t10-modkit/frame"
 )
 
 // A module's web app drawn on the server, in the frame every t10 app wears (t10kit/frame):

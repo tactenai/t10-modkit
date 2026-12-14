@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/xiant10/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology"
 )
 
 // Rows runs q over rows already in the caller's scope: the filter and free

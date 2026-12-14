@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/xiant10/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology"
 )
 
 // --- refusal details (change add-ontology-refusal-details) ---

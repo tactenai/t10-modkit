@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xiant10/t10-modkit/svcauth"
+	"github.com/tactenai/t10-modkit/svcauth"
 )
 
 type doc struct {

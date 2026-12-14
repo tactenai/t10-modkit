@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/xiant10/t10-modkit/ontology"
-	"github.com/xiant10/t10-modkit/ontology/search"
+	"github.com/tactenai/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology/search"
 )
 
 // hinted is a registry with one type declaring the given notes and searches.

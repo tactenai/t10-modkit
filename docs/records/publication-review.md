@@ -8,7 +8,7 @@ summary: "The secret scan and content review of t10-modkit's full history before
 
 # Publication review, 2026-11-26
 
-Before `xiant10/t10-modkit` is made public (the workspace's OpenSpec change `merge-module-kits`, task 2.1), its whole history was scanned and read, at `430e8cf`.
+Before `tactenai/t10-modkit` is made public (the workspace's OpenSpec change `merge-module-kits`, task 2.1), its whole history was scanned and read, at `430e8cf`.
 
 ## Secret scan
 

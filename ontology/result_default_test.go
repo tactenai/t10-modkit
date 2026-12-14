@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/xiant10/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology"
 )
 
 type thing struct{ ID string }

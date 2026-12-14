@@ -27,8 +27,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/xiant10/t10-modkit/ontology"
-	"github.com/xiant10/t10-modkit/ontology/testdata/ledgermod"
+	"github.com/tactenai/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology/testdata/ledgermod"
 )
 
 // The rules -break can break, each caught by one of the suite's checks.

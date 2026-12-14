@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/xiant10/t10-modkit/verifier"
+	"github.com/tactenai/t10-modkit/verifier"
 )
 
 // signingAuth is auth-server as Auth sees it, signing real tokens: its keys, the service

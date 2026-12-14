@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/xiant10/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology"
 )
 
 // NewOntology builds the module's ontology (t10-modkit/ontology) and serves it beside what every

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xiant10/t10-modkit/ontology"
-	"github.com/xiant10/t10-modkit/ontology/testdata/ledgermod"
+	"github.com/tactenai/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology/testdata/ledgermod"
 )
 
 // The agent tools of agent-ontology-tools: links on get, _links, titles, q and

@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xiant10/t10-modkit/ontology"
-	"github.com/xiant10/t10-modkit/ontology/proposals"
-	"github.com/xiant10/t10-modkit/ontology/testdata/ledgermod"
-	"github.com/xiant10/t10-modkit/ontology/undo"
-	"github.com/xiant10/t10-modkit/pgdb"
+	"github.com/tactenai/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology/proposals"
+	"github.com/tactenai/t10-modkit/ontology/testdata/ledgermod"
+	"github.com/tactenai/t10-modkit/ontology/undo"
+	"github.com/tactenai/t10-modkit/pgdb"
 )
 
 // TestFlowsOnPostgres runs the proposal and undo rules (expiry, the limit,

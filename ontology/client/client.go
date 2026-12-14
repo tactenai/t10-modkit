@@ -20,7 +20,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/xiant10/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology"
 )
 
 // Module is one configured module: its ID and the base URL its routes are under.

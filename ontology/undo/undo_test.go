@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xiant10/t10-modkit/ontology"
-	"github.com/xiant10/t10-modkit/ontology/undo"
-	"github.com/xiant10/t10-modkit/pgdb"
+	"github.com/tactenai/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology/undo"
+	"github.com/tactenai/t10-modkit/pgdb"
 )
 
 func testPostgres(t *testing.T) undo.Postgres {

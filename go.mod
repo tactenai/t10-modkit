@@ -1,4 +1,4 @@
-module github.com/xiant10/t10-modkit
+module github.com/tactenai/t10-modkit
 
 go 1.27.4
 

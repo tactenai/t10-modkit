@@ -346,7 +346,7 @@ Word search that needs nothing but Postgres, moved from t10-knowledge when t10-m
 
 ### `groups`
 
-The optional `groups` feature of the module contract ([`contracts/module/README.md`](https://github.com/xiant10/t10/blob/main/contracts/module/README.md), "Groups"). A module that keeps groups of members serves `GET /internal/v1/groups/members/{principal}?tenant=` (every group the principal is an active member of, with `role` `owner` or `member`) and `GET /internal/v1/groups/of?tenant=&ref=` (the groups a record belongs to), both answering `{groups: [{ref, name, role?}]}`, only to the services it lists as readers. Membership is read live, never cached.
+The optional `groups` feature of the module contract (the t10 workspace's `contracts/module/README.md`, "Groups"). A module that keeps groups of members serves `GET /internal/v1/groups/members/{principal}?tenant=` (every group the principal is an active member of, with `role` `owner` or `member`) and `GET /internal/v1/groups/of?tenant=&ref=` (the groups a record belongs to), both answering `{groups: [{ref, name, role?}]}`, only to the services it lists as readers. Membership is read live, never cached.
 
 | Name | Does |
 | --- | --- |

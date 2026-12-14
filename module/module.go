@@ -12,9 +12,9 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/xiant10/t10-modkit/frame"
-	"github.com/xiant10/t10-modkit/httpjson"
-	"github.com/xiant10/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/frame"
+	"github.com/tactenai/t10-modkit/httpjson"
+	"github.com/tactenai/t10-modkit/ontology"
 )
 
 // Module is one module's service: who it is, how it checks callers, and its tools.

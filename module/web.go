@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/xiant10/t10-modkit/httpjson"
-	"github.com/xiant10/t10-modkit/websession"
+	"github.com/tactenai/t10-modkit/httpjson"
+	"github.com/tactenai/t10-modkit/websession"
 )
 
 // Web sign-in and encrypted session cookies for a module with `web` in CAPABILITIES.

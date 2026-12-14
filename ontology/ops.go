@@ -16,7 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/xiant10/t10-modkit/ids"
+	"github.com/tactenai/t10-modkit/ids"
 )
 
 type agentKey struct{}

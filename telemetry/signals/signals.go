@@ -17,7 +17,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
-	"github.com/xiant10/t10-modkit/telemetry"
+	"github.com/tactenai/t10-modkit/telemetry"
 )
 
 // Options says which signals besides traces to export.

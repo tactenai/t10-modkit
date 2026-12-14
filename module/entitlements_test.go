@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/xiant10/t10-modkit/svcauth"
+	"github.com/tactenai/t10-modkit/svcauth"
 )
 
 func entitlementsServer(t *testing.T, status int, body string) *Entitlements {

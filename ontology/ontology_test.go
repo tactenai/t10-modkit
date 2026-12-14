@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xiant10/t10-modkit/ontology"
-	"github.com/xiant10/t10-modkit/ontology/proposals"
-	"github.com/xiant10/t10-modkit/ontology/testdata/ledgermod"
-	"github.com/xiant10/t10-modkit/ontology/undo"
+	"github.com/tactenai/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology/proposals"
+	"github.com/tactenai/t10-modkit/ontology/testdata/ledgermod"
+	"github.com/tactenai/t10-modkit/ontology/undo"
 )
 
 // A made-up company's pack, version 3, and another tenant's.

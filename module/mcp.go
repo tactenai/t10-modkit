@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/xiant10/t10-modkit/docsmcp"
-	"github.com/xiant10/t10-modkit/httpjson"
+	"github.com/tactenai/t10-modkit/docsmcp"
+	"github.com/tactenai/t10-modkit/httpjson"
 )
 
 // Tool is one agent tool. Run gets the person the agent acts for, never the agent's own rights.

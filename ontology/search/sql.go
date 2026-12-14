@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/xiant10/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology"
 )
 
 // Column is a property as SQL. Expr is what filters and free text read, and

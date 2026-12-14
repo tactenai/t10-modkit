@@ -3,7 +3,7 @@ package module
 import (
 	"context"
 	"encoding/json"
-	"github.com/xiant10/t10-modkit/httpjson"
+	"github.com/tactenai/t10-modkit/httpjson"
 	"io"
 	"net/http"
 	"strconv"

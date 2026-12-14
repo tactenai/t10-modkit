@@ -9,7 +9,7 @@ import (
 	"go.opentelemetry.io/otel"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
-	"github.com/xiant10/t10-modkit/telemetry"
+	"github.com/tactenai/t10-modkit/telemetry"
 )
 
 func TestExportersOffWithoutEndpoint(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/xiant10/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology"
 )
 
 // mergedFixture holds the Go merge of a tenant layer into its core and

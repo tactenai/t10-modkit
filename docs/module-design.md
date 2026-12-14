@@ -72,7 +72,7 @@ Template pages move to modkit's current `frame`. Where the copy at `0efa4a6` dif
 
 ### 5. Template mechanics
 
-- **Scaffold:** `go.mod` requires `github.com/xiant10/t10-modkit vX.Y.Z` on `go 1.27.4`. The Dockerfile drops `COPY --from=kit` and `go mod edit -replace`, and uses `golang:1.27.4-alpine`.
+- **Scaffold:** `go.mod` requires `github.com/tactenai/t10-modkit vX.Y.Z` on `go 1.27.4`. The Dockerfile drops `COPY --from=kit` and `go mod edit -replace`, and uses `golang:1.27.4-alpine`.
 - **Pin:** `platform/foundation/versions.env` gains `T10_MODKIT=vX.Y.Z`. `new-module.py` writes it into the scaffold, and `make check` warns on a module behind it.
 - **Tests:** `make test-template` runs the template's own tests and builds a scaffolded module. It no longer tests a kit; modkit's CI does that.
 - **Docs:** `platform/docs/module.md`, `guide.md` and `kit/README.md` (removed) point at t10-modkit's `docs/api.md`.

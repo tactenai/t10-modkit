@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xiant10/t10-modkit/ontology"
-	"github.com/xiant10/t10-modkit/ontology/client"
-	"github.com/xiant10/t10-modkit/ontology/testdata/ledgermod"
+	"github.com/tactenai/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology/client"
+	"github.com/tactenai/t10-modkit/ontology/testdata/ledgermod"
 )
 
 // The fixture both clients are held to: recorded module answers, and the

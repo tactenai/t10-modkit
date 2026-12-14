@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/xiant10/t10-modkit/svcauth"
+	"github.com/tactenai/t10-modkit/svcauth"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 )
