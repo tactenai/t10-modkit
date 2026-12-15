@@ -72,7 +72,8 @@ func exercise(t *testing.T, s ontology.UndoStore) {
 	if err := s.FinishUndo(ctx, "t1", "undo_1"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.GetUndo(ctx, "t1", "undo_1"); !got.Undone || !got.Reverted {
+	finished := time.Now()
+	if got, _ := s.GetUndo(ctx, "t1", "undo_1"); !got.Undone || !got.Reverted || got.RevertedAt.IsZero() || got.RevertedAt.After(finished.Add(time.Minute)) {
 		t.Fatalf("finished: %+v", got)
 	}
 	_ = s.SetUndone(ctx, "t1", "undo_1", false)
@@ -127,7 +128,17 @@ func exercise(t *testing.T, s ontology.UndoStore) {
 	if err := s.SaveUndo(ctx, open); err != nil {
 		t.Fatal(err)
 	}
+	// An undo that started and stopped: undone, but not finished.
+	started := ontology.UndoEntry{ID: "undo_3", Tenant: "t1", User: "u1", Action: "record.add", Object: "sales:deal:d2",
+		CreatedAt: now, ExpiresAt: now.Add(24 * time.Hour)}
+	if err := s.SaveUndo(ctx, started); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetUndone(ctx, "t1", "undo_3", true); err != nil {
+		t.Fatal(err)
+	}
 	for i, d := range []ontology.DoneEntry{
+		{ID: "done_5", Tenant: "t1", User: "u1", Action: "record.add", Object: "sales:deal:d2", Agent: "ti", UndoID: "undo_3", CreatedAt: now.Add(30 * time.Second)},
 		{ID: "done_1", Tenant: "t1", User: "u1", Action: "record.add", Object: "sales:deal:d1", Agent: "ti", UndoID: "undo_1", CreatedAt: now},
 		{ID: "done_2", Tenant: "t1", User: "u1", Action: "deal.set_stage", Object: "sales:deal:d1", Agent: "ti", CreatedAt: now.Add(time.Minute)},
 		{ID: "done_3", Tenant: "t1", User: "u1", Action: "record.add", Object: "sales:deal:d1", Agent: "ti", UndoID: "undo_2", CreatedAt: now.Add(2 * time.Minute)},
@@ -146,17 +157,22 @@ func exercise(t *testing.T, s ontology.UndoStore) {
 	for _, d := range list {
 		ids = append(ids, d.ID)
 	}
-	if strings.Join(ids, ",") != "done_3,done_2,done_1" {
+	if strings.Join(ids, ",") != "done_3,done_2,done_5,done_1" {
 		t.Fatalf("recent done: %v", ids)
 	}
 	if !list[0].UndoOpen || !list[0].UndoExpiresAt.Equal(open.ExpiresAt) || list[0].UndoID != "undo_2" || list[0].Agent != "ti" {
 		t.Fatalf("an open undo: %+v", list[0])
 	}
-	if list[1].UndoOpen || list[1].UndoID != "" || list[2].UndoOpen {
-		t.Fatalf("no undo, and an undone one: %+v %+v", list[1], list[2])
+	if list[1].UndoOpen || list[1].UndoID != "" || list[3].UndoOpen {
+		t.Fatalf("no undo, and an undone one: %+v %+v", list[1], list[3])
 	}
-	// Past its window an entry's undo is closed.
-	if later, _ := s.RecentDone(ctx, "t1", "u1", now.Add(-time.Hour), now.Add(25*time.Hour)); len(later) != 3 || later[0].UndoOpen {
+	// Only a finished undo says when: not an open one, an action with no undo,
+	// or one that started and stopped.
+	if list[3].UndoneAt.IsZero() || !list[0].UndoneAt.IsZero() || !list[1].UndoneAt.IsZero() || !list[2].UndoneAt.IsZero() || list[2].UndoOpen {
+		t.Fatalf("undone_at: %+v", list)
+	}
+	// Past its window an entry's undo is closed, and it isn't undone.
+	if later, _ := s.RecentDone(ctx, "t1", "u1", now.Add(-time.Hour), now.Add(25*time.Hour)); len(later) != 4 || later[0].UndoOpen || !later[0].UndoneAt.IsZero() {
 		t.Fatalf("after the window: %+v", later)
 	}
 }

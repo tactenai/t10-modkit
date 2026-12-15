@@ -245,7 +245,8 @@ export interface Undoable {
 
 /**
  * Something an agent applied for the person with its _act tool, in the last 7 days, whether or not it can be undone.
- * undo_id and undo_expires_at are there while it can still be undone.
+ * undo_id and undo_expires_at are there while it can still be undone; undone_at, when its undo finished, once it was
+ * undone (never with undo_id).
  */
 export interface Done {
 	id: string;
@@ -255,6 +256,7 @@ export interface Done {
 	created_at: string;
 	undo_id?: string;
 	undo_expires_at?: string;
+	undone_at?: string;
 }
 
 export interface ConfirmRequest {

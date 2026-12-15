@@ -137,6 +137,8 @@ type DoneAnswer struct {
 	CreatedAt     time.Time  `json:"created_at"`
 	UndoID        string     `json:"undo_id,omitempty"`
 	UndoExpiresAt *time.Time `json:"undo_expires_at,omitempty"`
+	// UndoneAt is when its undo finished; never there with UndoID.
+	UndoneAt *time.Time `json:"undone_at,omitempty"`
 }
 
 // ProposalAnswer is a draft as the person's list shows it.
@@ -1495,6 +1497,9 @@ func (r *Registry[C]) Done(ctx context.Context, c C) ([]DoneAnswer, error) {
 		if a, ok := r.actions[d.Action]; ok && a.revert != nil && d.UndoID != "" && d.UndoOpen {
 			expires := d.UndoExpiresAt
 			answer.UndoID, answer.UndoExpiresAt = d.UndoID, &expires
+		} else if !d.UndoneAt.IsZero() {
+			undone := d.UndoneAt
+			answer.UndoneAt = &undone
 		}
 		out = append(out, answer)
 	}

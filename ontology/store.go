@@ -86,6 +86,8 @@ type UndoEntry struct {
 	// that was interrupted, which the person can run again.
 	Undone   bool
 	Reverted bool
+	// RevertedAt is when the compensating change was written: zero until then.
+	RevertedAt time.Time
 }
 
 // Replay is an idempotent action's answer, kept under its key. Action is the
@@ -113,6 +115,9 @@ type DoneEntry struct {
 	// still be undone, and until when.
 	UndoOpen      bool
 	UndoExpiresAt time.Time
+	// UndoneAt is when its undo finished (the undo entry's RevertedAt): zero
+	// unless it was undone. An undo that started and stopped isn't finished.
+	UndoneAt time.Time
 }
 
 type UndoStore interface {

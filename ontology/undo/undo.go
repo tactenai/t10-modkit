@@ -81,6 +81,9 @@ func (m *Memory) RecentDone(_ context.Context, tenant, user string, since, now t
 		}
 		if u, ok := m.entries[tenant+"|"+d.UndoID]; ok && d.UndoID != "" {
 			d.UndoOpen, d.UndoExpiresAt = !u.Undone && now.Before(u.ExpiresAt), u.ExpiresAt
+			if u.Reverted {
+				d.UndoneAt = u.RevertedAt
+			}
 		}
 		out = append(out, d)
 	}
@@ -147,6 +150,9 @@ func (m *Memory) FinishUndo(_ context.Context, tenant, id string) error {
 	if !ok {
 		return ontology.ErrNotFound
 	}
+	if !u.Reverted {
+		u.RevertedAt = time.Now()
+	}
 	u.Undone, u.Reverted = true, true
 	m.entries[tenant+"|"+id] = u
 	return nil
@@ -159,6 +165,9 @@ func (m *Memory) Age(by time.Duration) {
 	m.init()
 	for k, u := range m.entries {
 		u.CreatedAt, u.ExpiresAt = u.CreatedAt.Add(-by), u.ExpiresAt.Add(-by)
+		if !u.RevertedAt.IsZero() {
+			u.RevertedAt = u.RevertedAt.Add(-by)
+		}
 		m.entries[k] = u
 	}
 	for i := range m.done {
@@ -239,7 +248,7 @@ func (s Postgres) SaveDone(ctx context.Context, d ontology.DoneEntry) error {
 
 func (s Postgres) RecentDone(ctx context.Context, tenant, user string, since, now time.Time) ([]ontology.DoneEntry, error) {
 	rows, err := s.Pool.Query(ctx, fmt.Sprintf(`SELECT d.id,d.tenant_id,d.user_id,d.action,d.object,d.agent,coalesce(d.undo_id,''),d.created_at,
-			coalesce(u.undone_at IS NULL AND u.expires_at > $4, false), coalesce(u.expires_at, d.created_at)
+			coalesce(u.undone_at IS NULL AND u.expires_at > $4, false), coalesce(u.expires_at, d.created_at), u.reverted_at
 		FROM %[1]s.ontology_done d LEFT JOIN %[1]s.ontology_undo u ON u.tenant_id=d.tenant_id AND u.id=d.undo_id
 		WHERE d.tenant_id=$1 AND d.user_id=$2 AND d.created_at >= $3 ORDER BY d.created_at DESC, d.id DESC LIMIT 200`, s.Schema), tenant, user, since, now)
 	if err != nil {
@@ -249,8 +258,12 @@ func (s Postgres) RecentDone(ctx context.Context, tenant, user string, since, no
 	out := []ontology.DoneEntry{}
 	for rows.Next() {
 		var d ontology.DoneEntry
-		if err := rows.Scan(&d.ID, &d.Tenant, &d.User, &d.Action, &d.Object, &d.Agent, &d.UndoID, &d.CreatedAt, &d.UndoOpen, &d.UndoExpiresAt); err != nil {
+		var reverted *time.Time
+		if err := rows.Scan(&d.ID, &d.Tenant, &d.User, &d.Action, &d.Object, &d.Agent, &d.UndoID, &d.CreatedAt, &d.UndoOpen, &d.UndoExpiresAt, &reverted); err != nil {
 			return nil, err
+		}
+		if reverted != nil {
+			d.UndoneAt = *reverted
 		}
 		out = append(out, d)
 	}
@@ -268,6 +281,9 @@ func (s Postgres) GetUndo(ctx context.Context, tenant, id string) (ontology.Undo
 		return u, ontology.ErrNotFound
 	}
 	u.Payload, u.Undone, u.Reverted = payload, undone != nil, reverted != nil
+	if reverted != nil {
+		u.RevertedAt = *reverted
+	}
 	return u, err
 }
 

@@ -1195,11 +1195,18 @@ func TestToolsAutoApply(t *testing.T) {
 	if older["action"] != "deal.set_stage" || older["undo_id"] != nil {
 		t.Fatalf("the stage's entry: %v", older)
 	}
+	if newest["undone_at"] != nil || older["undone_at"] != nil {
+		t.Fatalf("undone_at before any undo: %v %v", newest, older)
+	}
 	// After the undo the entry stays, without its undo ID; nobody else sees it; an agent can't read it.
 	w.call("POST", "/v1/undo/"+undoID.(string), w.as(w.rep), nil).want(t, 200, "")
 	after := w.call("GET", "/v1/done", w.as(w.rep), nil).body["done"].([]any)
 	if len(after) != 2 || after[0].(map[string]any)["undo_id"] != nil {
 		t.Fatalf("done after the undo: %v", after)
+	}
+	// It says when it was undone; the stage, never undoable, doesn't.
+	if at, _ := after[0].(map[string]any)["undone_at"].(string); at == "" || after[1].(map[string]any)["undone_at"] != nil {
+		t.Fatalf("undone_at after the undo: %v", after)
 	}
 	if n := len(w.call("GET", "/v1/done", w.as(w.rival), nil).body["done"].([]any)); n != 0 {
 		t.Fatalf("another rep sees %d entries", n)
